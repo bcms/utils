@@ -1,12 +1,8 @@
 'use client';
 
 import React from 'react';
-import {
-    Client,
-    type ClientConfig,
-    ImageHandler,
-    type MediaExtended,
-} from '@thebcms/client';
+import type { Client, ClientConfig, MediaExtended } from '@thebcms/client';
+import { ImageHandler } from '@thebcms/client/image';
 import type { Media, MediaType, PropMediaDataParsed } from '@thebcms/types';
 
 export interface BCMSImageProps {
@@ -21,15 +17,44 @@ export interface BCMSImageProps {
 
 const allowedMediaTypes: (keyof typeof MediaType)[] = ['IMG', 'SVG', 'GIF'];
 
+function imageClient(config: ClientConfig): Client {
+    const apiKey = `${config.apiKey}`;
+    const instanceId = config.instanceId || apiKey.split('.')[2];
+    const cmsOrigin = config.cmsOrigin || 'https://app.thebcms.com';
+    return {
+        cmsOrigin,
+        injectSvg: config.injectSvg,
+        media: {
+            toUri(
+                id: string,
+                filename: string,
+                options?: {
+                    thumbnail?: boolean;
+                    webp?: boolean;
+                    sizeTransform?: string;
+                },
+            ) {
+                const queries: string[] = [];
+                if (options) {
+                    if (options.webp) {
+                        queries.push('webp=t');
+                    }
+                    if (options.sizeTransform) {
+                        queries.push(`sizeT=${options.sizeTransform}`);
+                    }
+                    if (options.thumbnail) {
+                        queries.push(`tmb=t`);
+                    }
+                }
+                queries.push(`apiKey=${apiKey}`);
+                return `/api/v3/instance/${instanceId}/media/${id}/bin2/${encodeURIComponent(filename)}?${queries.join('&')}`;
+            },
+        },
+    } as Client;
+}
+
 export const BCMSImage: React.FC<BCMSImageProps> = (props) => {
-    const client = new Client({
-        apiKey: `${props.clientConfig.apiKey}`,
-        cmsOrigin: props.clientConfig.cmsOrigin,
-        useMemCache: props.clientConfig.useMemCache,
-        injectSvg: props.clientConfig.injectSvg,
-        debug: props.clientConfig.debug,
-        enableSocket: props.clientConfig.enableSocket,
-    });
+    const client = imageClient(props.clientConfig);
     const imageElement = React.useRef<HTMLImageElement | null>(null);
     const imageHandler = React.useMemo(
         () => new ImageHandler(client, props.media, props.sizeTransform),
